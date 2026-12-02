@@ -10,6 +10,7 @@ class ContactPage(BasePage):
         self.last_name = page.get_by_test_id("last-name")
         self.email = page.get_by_test_id("email")
         self.subject = page.get_by_test_id("subject")
+        self.subject_error = page.get_by_test_id("subject-error")
         self.message = page.get_by_test_id("message")
         self.attachment = page.get_by_test_id("attachment")
         self.submit_button = page.get_by_test_id("contact-submit")
