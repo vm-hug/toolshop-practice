@@ -137,3 +137,55 @@ Phiếu thực hành từng buổi (làm theo trên lớp, hoặc làm lại ở
 - Chạy `--headed --slowmo 500` để xem.
 - Mở trace.
 - Sau mỗi buổi giảng viên phát bản `pages/` hoàn chỉnh để ai chậm vẫn theo kịp buổi sau.
+
+## 9. Kết quả thực hành Buổi 4
+
+Kết quả chạy mới trên Chromium, nhánh `feature/buoi-4`. Cách đặt biến cho BUGGY nằm ở [mục 5](#5-chạy-trên-buggy-buổi-4).
+
+| Bài | Lệnh kiểm tra | Kết quả |
+|---|---|---|
+| B4.1 | PROD `pytest clinic -k patient3_b -q` | `1 passed, 5 deselected`. |
+| B4.1 | PROD `pytest clinic -q -n 2` | Ba lượt liên tiếp đều `6 passed` (13,65 s; 10,35 s; 11,54 s). |
+| B4.2 | PROD `pytest tests/buoi1 -k b1_7 -v --tracing on` | `2 passed, 11 deselected`. Có trace cho hai chiều sắp xếp. |
+| B4.3 | Hai môi trường chạy `pytest tests/buoi4/test_b4_loose.py -v` trước khi siết assertion | PROD `7 passed` (27,63 s). BUGGY `7 passed` (20,98 s). |
+| B4.4 | Hai môi trường chạy lại 7 ca sau khi siết assertion | PROD `7 passed` (26,33 s). BUGGY `7 failed` (55,88 s, chạy với `-n 2` và ghi bằng chứng khi đỏ). |
+| B4.5 | Xem ảnh và log của B4.b, B4.d trên BUGGY | Hai báo cáo có bước tái hiện và ảnh mới tại [BUG_REPORT.md](docs/BUG_REPORT.md). Chưa có lượt tái hiện độc lập của nhóm khác. |
+| B4.6 | PROD `pytest tests/buoi4/test_b4_ai_contact.py -v` ở bản nháp, rồi `pytest tests/buoi4 -v` ở bản đã soát | Bản nháp `1 passed`. Toàn bộ Buổi 4 sau khi soát đạt `8 passed`, gồm ca Contact. |
+
+### B4.1 – Điều đã kiểm tra trong clinic
+
+| Ca | Nguy cơ chập chờn | Cách xử lý trong bản hiện tại |
+|---|---|---|
+| Tìm kiếm | Đọc danh sách cũ trước khi kết quả về | Chờ `search_completed` rồi mới đọc danh sách. |
+| Sắp xếp | Chọn cùng giá trị hai lần, có thể ghép sai phản hồi hoặc chờ request không phát sinh | Đăng ký chờ trước, chọn một lần, kiểm HTTP và chờ `sorting_completed` trước khi đọc giá. Lượt chạy riêng trước khi sửa đã xanh, nên đây là nguy cơ thấy trong code. |
+| Giỏ hàng | Một test có thể phụ thuộc giỏ do ca khác tạo | Fixture cấp giỏ riêng cho mỗi ca. Ca thêm sản phẩm chạy riêng được. |
+| Đăng ký | Email dùng lại có thể đã tồn tại | Gọi `new_email()` cho từng lần đăng ký. |
+| Thanh trượt | Đọc lưới trước khi cập nhật xong sau mỗi lần bấm | Mỗi lần `PageDown` chờ API và đợi tên trong lưới khớp dữ liệu phản hồi. |
+
+### B4.2 – Ba câu trả lời từ trace giá tăng dần
+
+1. Khi chọn giá tăng dần, trình duyệt gửi `QUERY /products` với body `{"page":"0","sort":"price,asc","between":"price,1,100","is_rental":"false"}`.
+2. Bước mở trang và chờ phản hồi danh sách đầu tiên có khoảng chờ dài nhất, khoảng **3,13 giây**. Bước chờ dấu hiệu sắp xếp sau thao tác chọn mất khoảng **2,33 giây**.
+3. `sorting_completed` đã hiện trong snapshot ngay trước khi đọc giá. Assertion kiểm dấu hiệu này đã chạy xong trước thao tác đọc danh sách.
+
+### B4.4 – Đối chiếu 7 ca sau khi siết assertion
+
+| Ca | PROD | Quan sát trên BUGGY |
+|---|---|---|
+| a | Đạt | Toast hiện `Oeps, something went wrong.` thay cho thông báo thêm giỏ thành công. |
+| b | Đạt | Thành tiền dòng là `$00.00` thay vì `$28.30`. |
+| c | Đạt | Có bộ đếm 0 kết quả, thiếu thông báo rỗng mà ca kiểm tra yêu cầu. |
+| d | Đạt | Form trống hiện `Invalid email or password` và thiếu thông báo bắt buộc cho trường email. |
+| e | Đạt | Liên kết hiện `Contakt` thay cho `Contact`. |
+| f | Đạt | API báo 26 sản phẩm, 9 sản phẩm mỗi trang. Giao diện thiếu `data-test="pagination-next"` theo phiếu, dù log có mục `Next page`. Ca này kiểm locator của bài. |
+| g | Đạt | Tìm `wrench` trả thêm các kết quả như `Phillips Screwdriver` và `Circular Saw`. |
+
+### B4.6 – Soát test do AI đề xuất
+
+| Kiểm tra | Bản nháp | Bản đã soát |
+|---|---|---|
+| Locator | Dùng nhóm lỗi chung của `ContactPage`. | Dùng locator `subject-error` trong page object, đã đối chiếu DOM từ trace bản nháp. |
+| Chờ | Dùng assertion Playwright. | Vẫn dùng assertion chờ theo trạng thái. |
+| Assertion | Tìm thông báo Subject trong nhóm lỗi. | Xác nhận Subject đang trống rồi kiểm nguyên văn lỗi ngay tại trường đó. |
+| Đối chiếu API của page object | Dùng `open()`, `submit()` và `errors` có sẵn. | Dùng `subject` có sẵn và locator mới đã xác minh. |
+| Cấu trúc | Dùng `ContactPage`. | Giữ `ContactPage` và thêm marker `ui`. |
